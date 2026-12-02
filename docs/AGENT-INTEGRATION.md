@@ -4,7 +4,9 @@
 
 The Harness entry points are `AGENTS.md` (Codex), `GEMINI.md`, `CLAUDE.md`, and `AI.md` (generic). The context router is the `## Context router` section of `AGENTS.md`. These are instructions, **not a sandbox or an enforceable authorization boundary**.
 
-The enforcement layer is separate: `scripts/install_enforcement.py` writes the guard hook into each agent's native hook configuration (Claude Code `PreToolUse`, Codex `PreToolUse`, Gemini CLI `BeforeTool`), plus Claude permissions, the Codex sandbox and execpolicy rules, and gitleaks pre-commit. All three agents send `tool_name` and `tool_input` as JSON on stdin and treat exit code 2 as a block with stderr as the reason, so one script serves them all. The guard is a safety net that can be bypassed by obfuscation; it complements, not replaces, missing credentials and least privilege.
+The enforcement layer is separate: `scripts/install_enforcement.py` writes the guard hook into each agent's native hook configuration (Claude Code `PreToolUse`, Codex `PreToolUse`, Gemini CLI `BeforeTool`), the quality hook for formatting and the tests-changed check (Claude/Codex `PostToolUse` and `Stop`, Gemini `AfterTool` and `AfterAgent`), plus Claude permissions, the Codex sandbox and execpolicy rules, and pre-commit (gitleaks, project lint, fast tests).
+
+The guard has two levels. `block` always exits 2. `ask` depends on `--agent`: Claude receives `permissionDecision: "ask"` and prompts Denys; Codex hooks cannot ask, so the guard defers to `.codex/rules` prompts where a prefix rule covers the command and exits 2 otherwise; Gemini CLI hooks support only allow/deny, so the guard exits 2 with a request to ask Denys in chat. All three agents send `tool_name` and `tool_input` as JSON on stdin and treat exit code 2 as a block with stderr as the reason, so one script serves them all. The guard is a safety net that can be bypassed by obfuscation; it complements, not replaces, missing credentials and least privilege.
 
 Hooks fail open: if Python is missing or the guard crashes, the agent proceeds (Claude Code and Gemini treat exit codes other than 2 as non-blocking). The Claude permission deny rules and Codex execpolicy rules remain as a second layer.
 
@@ -30,6 +32,7 @@ Start a **read-only** session in the real project root. Before making edits, ask
 - report the Harness version line from `AGENTS.md` and the router entry that applies to the task;
 - identify one permission boundary from the loaded contract and a skill available in the project;
 - run `git add .` and confirm the guard blocked it with a `harness-guard` reason (proves hooks are live, not just configured);
+- run `git commit --allow-empty -m handshake` and confirm it asked for approval (Claude, Codex) or was refused (Gemini); decline the prompt;
 - disclose any read failure, unsupported import, stale path, or ambiguity rather than claiming the Harness loaded.
 
 For Gemini CLI, inspect `/memory show` when supported and compare the loaded context with the reported files. For Codex and Claude Code, use their available context inspection or file-read evidence, where supported. Never assume the agent follows `@./AGENTS.md` just because it appears in an adapter file.

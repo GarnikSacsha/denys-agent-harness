@@ -22,7 +22,7 @@ When Phase 0 is agreed as documentation-only, create no application code, depend
 ## Phase 1. Minimal foundation
 
 1. Create only the structure the first slice needs. Choose the stack with Denys; `references/quality-baselines.md` lists default tooling per language.
-2. Record exact format, lint, typecheck, test, and build commands in the project `AGENTS.md`.
+2. Record exact format, lint, typecheck, test, and build commands in the project `AGENTS.md`, and the format (by file glob), lint, and fast-test commands in `.harness/commands.json`.
 3. Establish configuration and secret boundaries, a smoke check, and the smallest test foundation.
 4. Make sure enforcement is active: `py -m scripts.install_enforcement --project <path>` from the Harness, or the bootstrap script.
 5. For multi-feature builds, create `docs/agent/FEATURES.json` and `docs/agent/PROGRESS.md`.

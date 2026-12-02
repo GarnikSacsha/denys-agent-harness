@@ -2,6 +2,18 @@
 
 All notable changes to the Harness. The version in `AGENTS.md`, `VERSION`, and the newest entry here must match (`scripts/validate_harness.py` enforces it). Agents report the version in handoffs, so behavior can be compared across versions.
 
+## [1.1.0] - 2026-12-02
+
+### Added
+
+- Approval gating in `guard.py --agent claude|codex|gemini`: commit, merge, rebase, push, revert, cherry-pick, pull requests, releases, package publishing, deployment CLIs, infrastructure changes, destructive SQL and migrations, and recursive deletion of non-rebuildable paths. Claude Code gets a permission prompt; Codex relies on `.codex/rules` prompts and the guard refuses forms those rules cannot see (`git -C`, `npx`, `sudo`); Gemini CLI and unknown agents fail closed.
+- `.harness/hooks/quality.py`: formatter after edits (Claude PostToolUse, Codex PostToolUse, Gemini AfterTool), a stop check that sends the agent back when code changed without tests (Claude/Codex Stop, Gemini AfterAgent), and `run lint|test_fast` for pre-commit.
+- `.harness/commands.json` generated empty by the installer; orientation and `new-project` fill it.
+- Pre-commit local hooks `harness-lint` and `harness-tests`.
+- Codex rules for commit, merge, revert, cherry-pick, deployment CLIs, database shells, and destructive migrations; a test checks every guard ask left to Codex really prompts (`codex execpolicy check`, skipped without Codex).
+- Preflight requires the guard with its agent flag and both quality hooks for each agent.
+- `docs/BRANCH-PROTECTION.md`: server-side protection for the default branch (prepared, not applied).
+
 ## [1.0.0] - 2026-12-02
 
 ### Added

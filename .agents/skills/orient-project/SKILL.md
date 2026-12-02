@@ -9,7 +9,7 @@ Read-only. Do not create scaffolding or edit files.
 
 1. Resolve the real repository root, branch, worktree, and uncommitted changes (`git status`, `git log --oneline -15`).
 2. Read the closest project instructions and, if present, `docs/agent/PROGRESS.md`.
-3. Identify entry points, runtime, persistence, integrations, tests, and the real commands from configuration files. Do not guess commands.
+3. Identify entry points, runtime, persistence, integrations, tests, and the real commands from configuration files. Do not guess commands. Record verified format, lint, and fast-test commands in `.harness/commands.json` so the hooks and pre-commit use them; report any left empty.
 4. Compare documentation with code and observable behavior; note where they disagree.
 5. Report:
    - the user-visible product path that works today;

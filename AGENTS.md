@@ -1,6 +1,6 @@
 # Denys Agent Operating Contract
 
-Harness version: 1.0.0. This is the one mandatory contract for every agent working with Denys (Codex, Claude Code, Gemini CLI/Antigravity, or any file-aware agent). Read it completely before substantive work. It is self-sufficient: if routed documents are unavailable, say so and continue under this file alone.
+Harness version: 1.1.0. This is the one mandatory contract for every agent working with Denys (Codex, Claude Code, Gemini CLI/Antigravity, or any file-aware agent). Read it completely before substantive work. It is self-sufficient: if routed documents are unavailable, say so and continue under this file alone.
 
 Paths below are relative to the Harness root, which is the directory containing this file. In a bootstrapped project that is the project root. If you loaded this file from another location (a global config or an absolute path), resolve paths against that location.
 
@@ -31,7 +31,12 @@ Each rule exists because breaking it has caused real damage or wasted trust.
 8. **Product decisions belong to Denys.** Agents research, propose, implement, test, and critique; they do not silently choose product direction.
 9. **When a safety boundary cannot be proven, stop.** Security uncertainty is a stopping condition, not a judgment call.
 
-The project's hooks and agent configuration enforce several of these mechanically (`.harness/hooks/guard.py`). A blocked call is the rule working: change approach, do not search for a bypass.
+The project's hooks and agent configuration enforce several of these mechanically:
+
+- `.harness/hooks/guard.py` blocks destructive and secret-exposing calls, and requires approval for commit, merge, rebase, push, pull requests, releases, publishing, deployment, infrastructure changes, destructive SQL or migrations, and recursive deletion of real content. Claude Code shows an approval prompt; Codex prompts through `.codex/rules`; where an agent cannot prompt (Gemini CLI, wrapped Codex commands), the call is refused: ask Denys in chat to run it himself.
+- `.harness/hooks/quality.py` runs the project formatter after each edit and, when a turn ends with code changed but no test changed, sends the agent back to add tests or state the TDD exception. Pre-commit runs the project lint and fast tests.
+
+A blocked or refused call is the rule working: change approach, do not search for a bypass.
 
 ## Startup protocol
 
@@ -90,7 +95,7 @@ State a safe assumption and continue when it is reversible and does not change r
 - Never weaken an assertion, delete a test, over-mock the real path, or special-case test inputs to get GREEN. Tests prove behavior; they are not the goal.
 - A TDD exception is valid only for documentation-only work, a time-boxed spike, external configuration without a test harness, purely visual adjustment, or emergency containment. Declare it before implementing and name the alternative verification. "Small" or "obvious" is not an exception.
 - Deterministic code owns state, permissions, identity, arithmetic, limits, budgets, availability, and the fact of writes or sends. The frontend is never the authority for permissions, money, or tenant isolation.
-- Use the project's formatter, linter, type checker, and test framework; do not invent a parallel style system.
+- Use the project's formatter, linter, type checker, and test framework; do not invent a parallel style system. Record their real commands in `.harness/commands.json` (`format` by file glob, `lint`, `test_fast`) during orientation; the hooks and pre-commit read it, and an empty entry means that check silently does nothing.
 - Identifiers, file names, API fields, and machine-readable contracts are in English. Explanatory comments and docstrings are in Ukrainian by default, explain reasons and invariants rather than syntax, and follow an established project convention when one exists.
 - Every material stage gets a diff review after tests and before commit or handoff. Commercial, security-sensitive, broad, or concurrent changes need an independent reviewer or a fresh review pass that assumes the code is wrong (skill `code-review`). Critical and high findings block acceptance; medium findings need a recorded decision.
 

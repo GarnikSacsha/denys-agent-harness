@@ -42,7 +42,7 @@ Full relevant tests: [command]
 Build/package: [command]
 ```
 
-Do not guess missing commands. Inspect project configuration and record verified commands.
+Do not guess missing commands. Inspect project configuration and record verified commands. Mirror format, lint, and fast tests in `.harness/commands.json`, for example `{"format": {"*.py": "ruff format {file}"}, "lint": "ruff check .", "test_fast": "py -m pytest -q -x"}`.
 
 ## Architecture and conventions
 
