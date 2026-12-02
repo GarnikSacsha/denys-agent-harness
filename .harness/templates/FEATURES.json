@@ -1,0 +1,11 @@
+{
+  "_rules": "Copy to docs/agent/FEATURES.json. Agents change only 'passes', and only after end-to-end verification. Never delete or reword features to show progress.",
+  "features": [
+    {
+      "id": "F-001",
+      "description": "A user can sign in with email and password and lands on the dashboard",
+      "acceptance": "Open /login, submit valid credentials, see the dashboard with the user's name; invalid credentials show an error and no session cookie",
+      "passes": false
+    }
+  ]
+}

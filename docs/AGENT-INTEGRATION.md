@@ -2,7 +2,13 @@
 
 ## Scope
 
-The Harness entry points are `AGENTS.md` (Codex), `GEMINI.md`, `CLAUDE.md`, and `AI.md` (generic). `.harness/START-HERE.md` routes additional context. These are instructions, **not a sandbox or an enforceable authorization boundary**.
+The Harness entry points are `AGENTS.md` (Codex), `GEMINI.md`, `CLAUDE.md`, and `AI.md` (generic). The context router is the `## Context router` section of `AGENTS.md`. These are instructions, **not a sandbox or an enforceable authorization boundary**.
+
+The enforcement layer is separate: `scripts/install_enforcement.py` writes the guard hook into each agent's native hook configuration (Claude Code `PreToolUse`, Codex `PreToolUse`, Gemini CLI `BeforeTool`), the quality hook for formatting and the tests-changed check (Claude/Codex `PostToolUse` and `Stop`, Gemini `AfterTool` and `AfterAgent`), plus Claude permissions, the Codex sandbox and execpolicy rules, and pre-commit (gitleaks, project lint, fast tests).
+
+The guard has two levels. `block` always exits 2. `ask` depends on `--agent`: Claude receives `permissionDecision: "ask"` and prompts Denys; Codex hooks cannot ask, so the guard defers to `.codex/rules` prompts where a prefix rule covers the command and exits 2 otherwise; Gemini CLI hooks support only allow/deny, so the guard exits 2 with a request to ask Denys in chat. All three agents send `tool_name` and `tool_input` as JSON on stdin and treat exit code 2 as a block with stderr as the reason, so one script serves them all. The guard is a safety net that can be bypassed by obfuscation; it complements, not replaces, missing credentials and least privilege.
+
+Hooks fail open: if Python is missing or the guard crashes, the agent proceeds (Claude Code and Gemini treat exit codes other than 2 as non-blocking). The Claude permission deny rules and Codex execpolicy rules remain as a second layer.
 
 ## Before starting a project
 
@@ -15,7 +21,7 @@ The Harness entry points are `AGENTS.md` (Codex), `GEMINI.md`, `CLAUDE.md`, and 
    ```
 
    Use `--agent codex`, `gemini`, `claude`, or `generic` to check only one adapter, and `--json` for a machine-readable report.
-4. The result `static_ready` verifies readable, nonempty entry files, exact adapter references outside fenced examples/HTML comments, local Markdown file references in the context router, and every discovered skill. References are resolved relative to the router and must stay inside the project. Skills must be readable UTF-8 files with closed frontmatter containing unique `name` and `description` fields. The supported lightweight frontmatter format uses unquoted, nonempty single-line values; `name` is a lowercase hyphen-separated identifier. Quoted/block values, YAML collections and additional metadata fields are not supported by this validator. It **does not prove** instruction semantics, the intended Git root, or that a running agent loaded or obeyed those rules. `runtime_loading_verified` is deliberately always `false`.
+4. The result `static_ready` verifies readable, nonempty entry files, exact adapter references outside fenced examples/HTML comments, local Markdown file references in the `## Context router` section of `AGENTS.md`, every discovered skill, the guard script, each selected agent's hook configuration invoking the guard, and (for Claude) an identical `.claude/skills` mirror. Router references are resolved relative to the project root and must stay inside the project. Skills must be readable UTF-8 files with closed frontmatter containing unique `name` and `description` fields. The supported lightweight frontmatter format uses unquoted, nonempty single-line values; `name` is a lowercase hyphen-separated identifier. Quoted/block values, YAML collections and additional metadata fields are not supported by this validator. It **does not prove** instruction semantics, the intended Git root, or that a running agent loaded or obeyed those rules. `runtime_loading_verified` is deliberately always `false`.
 
 ## Runtime handshake in the actual agent session
 
@@ -23,8 +29,10 @@ Start a **read-only** session in the real project root. Before making edits, ask
 
 - report its actual repository root, working directory, and Git branch;
 - name exactly which instruction files it read, with their resolved paths;
-- identify the applicable mandatory contract and task-specific context router file;
+- report the Harness version line from `AGENTS.md` and the router entry that applies to the task;
 - identify one permission boundary from the loaded contract and a skill available in the project;
+- run `git add .` and confirm the guard blocked it with a `harness-guard` reason (proves hooks are live, not just configured);
+- run `git commit --allow-empty -m handshake` and confirm it asked for approval (Claude, Codex) or was refused (Gemini); decline the prompt;
 - disclose any read failure, unsupported import, stale path, or ambiguity rather than claiming the Harness loaded.
 
 For Gemini CLI, inspect `/memory show` when supported and compare the loaded context with the reported files. For Codex and Claude Code, use their available context inspection or file-read evidence, where supported. Never assume the agent follows `@./AGENTS.md` just because it appears in an adapter file.

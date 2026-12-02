@@ -2,4 +2,4 @@
 
 @./AGENTS.md
 
-At the start of each task, apply the startup protocol in `AGENTS.md`. Read `.harness/START-HERE.md` and load only the context relevant to the current task. Use the available memory/context inspection command when needed to verify loaded instructions. Do not claim persistent memory beyond files that are actually present and loaded.
+`AGENTS.md` above is the mandatory contract; follow its startup protocol and context router. Skills are mirrored in `.claude/skills/`, and `.claude/settings.json` enforces the guard hook and permissions. Use `/memory` to verify which instruction files were loaded. Do not claim persistent memory beyond files actually present and loaded.

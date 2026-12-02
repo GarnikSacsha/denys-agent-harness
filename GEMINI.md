@@ -2,4 +2,4 @@
 
 @./AGENTS.md
 
-At the start of each task, apply the startup protocol in `AGENTS.md`. Read `.harness/START-HERE.md` and load only the context relevant to the current task. Use `/memory show` when available to verify which context files were loaded. Do not claim persistent memory beyond files that are actually present and loaded.
+`AGENTS.md` above is the mandatory contract; follow its startup protocol and context router. Skills are read from `.agents/skills/`, and `.gemini/settings.json` enforces the guard hook. Use `/memory show` to verify which context files were loaded. Do not claim persistent memory beyond files actually present and loaded.

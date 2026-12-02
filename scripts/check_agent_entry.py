@@ -18,13 +18,46 @@ ADAPTERS = {
     "claude": "CLAUDE.md",
     "generic": "AI.md",
 }
+GUARD = ".harness/hooks/guard.py"
+QUALITY = ".harness/hooks/quality.py"
+# Agent → (config file, ((hook event, script, argument suffix), ...)) that must be wired.
+ENFORCEMENT = {
+    "claude": (".claude/settings.json", (("PreToolUse", GUARD, "--agent claude"),
+                                         ("PostToolUse", QUALITY, "after-edit"),
+                                         ("Stop", QUALITY, "stop"))),
+    "codex": (".codex/hooks.json", (("PreToolUse", GUARD, "--agent codex"),
+                                    ("PostToolUse", QUALITY, "after-edit"),
+                                    ("Stop", QUALITY, "stop"))),
+    "gemini": (".gemini/settings.json", (("BeforeTool", GUARD, "--agent gemini"),
+                                         ("AfterTool", QUALITY, "after-edit"),
+                                         ("AfterAgent", QUALITY, "stop"))),
+}
 IMPORT = re.compile(r"(?m)^@\./AGENTS\.md\s*$")
 REFERENCE = re.compile(r"(?<![\w./\\-])(?:\.{1,2}/)*(?:[\w.-]+/)*[\w.-]+\.md(?![\w./\\-])")
+ROUTER = re.compile(r"(?ms)^## Context router\s*$(.*?)(?=^## |\Z)")
 
 
 def active_text(text: str) -> str:
     text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
     return re.sub(r"(?ms)^\s*(`{3,}|~{3,})[^\n]*\n.*?(?:^\s*\1\s*$|\Z)", "", text)
+
+
+def _invokes(config: object, event: str, script: str, suffix: str) -> bool:
+    """True if an `event` handler runs `script` and its command line ends with `suffix`."""
+    if not isinstance(config, dict):
+        return False
+    groups = config.get("hooks", {}).get(event, []) if isinstance(config.get("hooks"), dict) else []
+    for group in groups if isinstance(groups, list) else []:
+        for handler in group.get("hooks", []) if isinstance(group, dict) else []:
+            if not isinstance(handler, dict):
+                continue
+            parts = [handler.get("command", "")] + list(handler.get("args", []) or [])
+            if not all(isinstance(part, str) for part in parts):
+                continue
+            line = " ".join(parts).replace("\\", "/").rstrip()
+            if script in line and line.endswith(suffix):
+                return True
+    return False
 
 
 def check_project(project: Path, agent: str = "all") -> dict:
@@ -48,14 +81,16 @@ def check_project(project: Path, agent: str = "all") -> dict:
         return content
 
     contract = read("AGENTS.md")
-    router = read(".harness/START-HERE.md")
     if contract is not None:
         add("contract:startup", "## Startup protocol" in contract, "AGENTS.md startup section")
-    if router is not None:
-        references = set(REFERENCE.findall(active_text(router)))
-        add("router:contract", "../AGENTS.md" in references, "context router points to AGENTS.md")
-        for reference in sorted(references):
-            read(str(Path(".harness") / reference))
+        router = ROUTER.search(active_text(contract))
+        add("contract:router", router is not None, "AGENTS.md context router section")
+        if router is not None:
+            for reference in sorted(set(REFERENCE.findall(router.group(1)))):
+                read(reference)
+
+    for script in (GUARD, QUALITY):
+        add(f"enforcement:{Path(script).stem}", (root / script).is_file(), f"{script} present")
 
     skills = root / ".agents" / "skills"
     skill_files = sorted(skills.glob("*/SKILL.md")) if skills.is_dir() else []
@@ -69,18 +104,37 @@ def check_project(project: Path, agent: str = "all") -> dict:
     selected = AGENTS if agent == "all" else (agent,)
     for selected_agent in selected:
         adapter = ADAPTERS.get(selected_agent)
-        if adapter is None:
-            continue  # Codex's repository entry point is AGENTS.md itself.
-        adapter_text = read(adapter)
-        if adapter_text is None:
-            continue
-        adapter_text = active_text(adapter_text)
-        references = set(REFERENCE.findall(adapter_text))
-        if selected_agent in ("gemini", "claude"):
-            add(f"adapter:{selected_agent}:import", bool(IMPORT.search(adapter_text)), "standalone @./AGENTS.md import")
-        else:
-            add("adapter:generic:contract", "AGENTS.md" in references, "explicit AGENTS.md reference")
-        add(f"adapter:{selected_agent}:router", ".harness/START-HERE.md" in references, "explicit context-router reference")
+        if adapter is not None:
+            adapter_text = read(adapter)
+            if adapter_text is not None:
+                adapter_text = active_text(adapter_text)
+                if selected_agent in ("gemini", "claude"):
+                    add(f"adapter:{selected_agent}:import", bool(IMPORT.search(adapter_text)),
+                        "standalone @./AGENTS.md import")
+                else:
+                    add("adapter:generic:contract", "AGENTS.md" in set(REFERENCE.findall(adapter_text)),
+                        "explicit AGENTS.md reference")
+        if selected_agent in ENFORCEMENT:
+            relative, hooks = ENFORCEMENT[selected_agent]
+            text = read(relative)
+            try:
+                config = json.loads(text) if text is not None else None
+            except ValueError:
+                config = None
+            for event, script, suffix in hooks:
+                add(f"enforcement:{selected_agent}:{event}", _invokes(config, event, script, suffix),
+                    f"{relative} {event} hook runs {script} ... {suffix}")
+        if selected_agent == "claude":
+            # Claude Code читає skills лише з .claude/skills, тож дзеркало має бути актуальним.
+            for skill in skill_files:
+                source_dir = skill.parent
+                mirror_dir = root / ".claude" / "skills" / source_dir.name
+                stale = [path.relative_to(source_dir).as_posix() for path in sorted(source_dir.rglob("*"))
+                         if path.is_file() and (not (mirror_dir / path.relative_to(source_dir)).is_file()
+                                                or (mirror_dir / path.relative_to(source_dir)).read_bytes()
+                                                != path.read_bytes())]
+                add(f"skill-mirror:claude:{source_dir.name}", not stale,
+                    "identical .claude/skills mirror" if not stale else f"missing or stale: {', '.join(stale)}")
 
     ready = all(bool(item["passed"]) for item in checks)
     return {
