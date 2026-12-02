@@ -177,15 +177,132 @@ class TestGuardDecisions(unittest.TestCase):
         self.assertIn("explicit", reason)
 
 
+ASK_COMMANDS = (
+    # Version control actions that change shared or recorded state.
+    "git commit -m 'feat: add login'",
+    "git merge feature/x",
+    "git rebase main",
+    "git push origin feature/x",
+    "gh pr create --fill",
+    "gh pr merge 3 --squash",
+    "gh release create v1",
+    # Publishing and deployment.
+    "npm publish",
+    "docker push app:latest",
+    "vercel deploy --prod",
+    "vercel --prod",
+    "netlify deploy --prod",
+    "fly deploy",
+    "flyctl deploy",
+    "railway up",
+    "firebase deploy",
+    "wrangler deploy",
+    "serverless deploy",
+    "git push heroku main",
+    "terraform apply",
+    "kubectl delete pod x",
+    "helm upgrade app ./chart",
+    # Destructive data operations.
+    "psql -c 'DROP DATABASE app'",
+    "psql -c \"drop table users\"",
+    "mysql -e 'TRUNCATE orders'",
+    "sqlite3 app.db 'DELETE FROM users'",
+    "dropdb app",
+    "npx prisma migrate reset",
+    "rails db:drop",
+    # Recursive deletes of real content.
+    "rm -rf src",
+    "rm -r docs/old",
+    "Remove-Item -Recurse -Force .\\src",
+    "rmdir /s /q app",
+)
+
+NO_ASK_COMMANDS = (
+    "git status",
+    "git diff",
+    "git log --oneline",
+    "git add src/app.py",
+    "git commit-tree abc",
+    "gh pr view 3",
+    "gh pr list",
+    "npm test",
+    "npm run build",
+    "docker build .",
+    "terraform plan",
+    "kubectl get pods",
+    "psql -c 'SELECT 1'",
+    "sqlite3 app.db 'DELETE FROM users WHERE id = 1'",
+    "rm -rf node_modules",
+    "rm -rf ./build dist .pytest_cache",
+    "rm file.txt",
+    "Remove-Item -Recurse -Force .\\dist",
+    "echo 'we will merge later'",
+)
+
+
+class TestGuardAsk(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.guard = load_guard()
+
+    def test_approval_required_actions_ask(self) -> None:
+        for command in ASK_COMMANDS:
+            with self.subTest(command=command):
+                decision, _ = self.guard.classify_command(command)
+                self.assertEqual(decision, "ask", command)
+
+    def test_routine_actions_do_not_ask(self) -> None:
+        for command in NO_ASK_COMMANDS:
+            with self.subTest(command=command):
+                self.assertEqual(self.guard.classify_command(command), (None, None), command)
+
+    def test_block_wins_over_ask(self) -> None:
+        self.assertEqual(self.guard.classify_command("git push --force origin main")[0], "block")
+
+
 class TestGuardProtocol(unittest.TestCase):
     """The same stdin/exit-code contract serves Claude Code, Codex and Gemini CLI."""
 
-    def run_guard(self, payload: object) -> subprocess.CompletedProcess[str]:
+    def run_guard(self, payload: object, agent: str | None = None) -> subprocess.CompletedProcess[str]:
         data = payload if isinstance(payload, str) else json.dumps(payload)
         return subprocess.run(
-            [sys.executable, str(GUARD)], input=data, capture_output=True,
-            text=True, encoding="utf-8", check=False,
+            [sys.executable, str(GUARD)] + (["--agent", agent] if agent else []),
+            input=data, capture_output=True, text=True, encoding="utf-8", check=False,
         )
+
+    def test_claude_ask_uses_permission_prompt(self) -> None:
+        result = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "git push origin x"}}, "claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PreToolUse")
+        self.assertEqual(output["permissionDecision"], "ask")
+        self.assertIn("approval", output["permissionDecisionReason"])
+
+    def test_codex_ask_is_left_to_execpolicy_rules(self) -> None:
+        # Codex hooks cannot ask; .codex/rules/harness.rules prompts instead.
+        result = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "git push origin x"}}, "codex")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_codex_ask_without_execpolicy_coverage_fails_closed(self) -> None:
+        result = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "rm -rf src"}}, "codex")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("approval", result.stderr)
+
+    def test_codex_ask_hidden_from_prefix_rules_fails_closed(self) -> None:
+        # Prefix rules match argv from the start, so wrapped forms would slip past them.
+        for command in ("git -C ../app commit -m x", "npx vercel deploy", "sudo docker push app"):
+            with self.subTest(command=command):
+                result = self.run_guard({"tool_name": "Bash", "tool_input": {"command": command}}, "codex")
+                self.assertEqual(result.returncode, 2)
+
+    def test_gemini_and_unknown_agents_fail_closed_on_ask(self) -> None:
+        for agent in ("gemini", None):
+            with self.subTest(agent=agent):
+                result = self.run_guard(
+                    {"tool_name": "run_shell_command", "tool_input": {"command": "git merge x"}}, agent)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Denys", result.stderr)
 
     def test_claude_bash_block_exits_2_with_reason_on_stderr(self) -> None:
         result = self.run_guard({"tool_name": "Bash", "tool_input": {"command": "git reset --hard"}})
