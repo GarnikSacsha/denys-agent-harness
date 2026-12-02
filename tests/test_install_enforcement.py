@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -37,10 +39,73 @@ class TestInstallEnforcement(unittest.TestCase):
         report = install(self.project, python=PYTHON)
         for relative in (".claude/settings.json", ".codex/config.toml", ".codex/hooks.json",
                          ".codex/rules/harness.rules", ".gemini/settings.json",
-                         ".pre-commit-config.yaml", ".claude/skills/example/SKILL.md"):
+                         ".pre-commit-config.yaml", ".claude/skills/example/SKILL.md",
+                         ".harness/commands.json"):
             with self.subTest(path=relative):
                 self.assertTrue((self.project / relative).is_file())
                 self.assertIn(relative, report["written"])
+
+    def test_every_agent_gets_quality_hooks(self) -> None:
+        install(self.project, python=PYTHON)
+        claude = json.loads((self.project / ".claude/settings.json").read_text(encoding="utf-8"))
+        codex = json.loads((self.project / ".codex/hooks.json").read_text(encoding="utf-8"))
+        gemini = json.loads((self.project / ".gemini/settings.json").read_text(encoding="utf-8"))
+        expected = {
+            "claude": (claude, {"PostToolUse": "after-edit", "Stop": "stop"}),
+            "codex": (codex, {"PostToolUse": "after-edit", "Stop": "stop"}),
+            "gemini": (gemini, {"AfterTool": "after-edit", "AfterAgent": "stop"}),
+        }
+        for agent, (config, events) in expected.items():
+            for event, subcommand in events.items():
+                with self.subTest(agent=agent, event=event):
+                    handler = config["hooks"][event][0]["hooks"][0]
+                    text = " ".join([handler["command"], *handler.get("args", [])])
+                    self.assertIn(".harness/hooks/quality.py", text)
+                    self.assertTrue(text.endswith(subcommand))
+
+    def test_guard_knows_which_agent_calls_it(self) -> None:
+        install(self.project, python=PYTHON)
+        claude = json.loads((self.project / ".claude/settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(claude["hooks"]["PreToolUse"][0]["hooks"][0]["args"][-2:], ["--agent", "claude"])
+        codex = json.loads((self.project / ".codex/hooks.json").read_text(encoding="utf-8"))
+        self.assertTrue(codex["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("--agent codex"))
+        gemini = json.loads((self.project / ".gemini/settings.json").read_text(encoding="utf-8"))
+        self.assertTrue(gemini["hooks"]["BeforeTool"][0]["hooks"][0]["command"].endswith("--agent gemini"))
+
+    def test_approval_rules_cover_commit_merge_and_deploy(self) -> None:
+        install(self.project, python=PYTHON)
+        ask = json.loads((self.project / ".claude/settings.json").read_text(encoding="utf-8"))["permissions"]["ask"]
+        for rule in ("Bash(git commit *)", "Bash(git merge *)", "PowerShell(git merge *)", "Bash(vercel *)"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, ask)
+        rules = (self.project / ".codex/rules/harness.rules").read_text(encoding="utf-8")
+        for fragment in ('"commit"', '"merge"', '"vercel"', '"psql"'):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, rules)
+
+    @unittest.skipUnless(shutil.which("codex"), "codex CLI not installed")
+    def test_guard_leaves_to_codex_only_what_rules_prompt(self) -> None:
+        # Якщо guard віддає ask правилам Codex, а правила його не ловлять, дія пройде без апруву.
+        from tests.test_guard import ASK_COMMANDS, load_guard
+        guard = load_guard()
+        install(self.project, python=PYTHON)
+        rules = str(self.project / ".codex/rules/harness.rules")
+        for command in ASK_COMMANDS:
+            decision, _, covered = guard._classify(command)
+            if decision != "ask" or not covered:
+                continue
+            with self.subTest(command=command):
+                argv = shlex.split(command)
+                result = subprocess.run(["codex", "execpolicy", "check", "--rules", rules, "--", *argv],
+                                        capture_output=True, text=True, check=False, shell=os.name == "nt")
+                self.assertEqual(json.loads(result.stdout).get("decision"), "prompt", result.stdout)
+
+    def test_pre_commit_runs_project_lint_and_fast_tests(self) -> None:
+        install(self.project, python=PYTHON)
+        config = (self.project / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+        self.assertIn("quality.py run lint", config)
+        self.assertIn("quality.py run test_fast", config)
+        self.assertIn("gitleaks", config)
 
     def test_claude_settings_hook_is_portable_and_denies_secrets(self) -> None:
         install(self.project, python=PYTHON)

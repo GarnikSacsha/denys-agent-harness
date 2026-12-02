@@ -27,6 +27,7 @@ REQUIRED_FILES = (
     ".harness/CODE-QUALITY.md",
     ".harness/PROJECT-PATTERNS.md",
     ".harness/hooks/guard.py",
+    ".harness/hooks/quality.py",
     ".harness/templates/AGENTS.project.template.md",
     ".harness/templates/TASK.md",
     ".harness/templates/HANDOFF.md",

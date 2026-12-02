@@ -18,13 +18,20 @@ ADAPTERS = {
     "claude": "CLAUDE.md",
     "generic": "AI.md",
 }
-# Agent → (config file, hook event) that must invoke the guard.
-ENFORCEMENT = {
-    "claude": (".claude/settings.json", "PreToolUse"),
-    "codex": (".codex/hooks.json", "PreToolUse"),
-    "gemini": (".gemini/settings.json", "BeforeTool"),
-}
 GUARD = ".harness/hooks/guard.py"
+QUALITY = ".harness/hooks/quality.py"
+# Agent → (config file, ((hook event, script, argument suffix), ...)) that must be wired.
+ENFORCEMENT = {
+    "claude": (".claude/settings.json", (("PreToolUse", GUARD, "--agent claude"),
+                                         ("PostToolUse", QUALITY, "after-edit"),
+                                         ("Stop", QUALITY, "stop"))),
+    "codex": (".codex/hooks.json", (("PreToolUse", GUARD, "--agent codex"),
+                                    ("PostToolUse", QUALITY, "after-edit"),
+                                    ("Stop", QUALITY, "stop"))),
+    "gemini": (".gemini/settings.json", (("BeforeTool", GUARD, "--agent gemini"),
+                                         ("AfterTool", QUALITY, "after-edit"),
+                                         ("AfterAgent", QUALITY, "stop"))),
+}
 IMPORT = re.compile(r"(?m)^@\./AGENTS\.md\s*$")
 REFERENCE = re.compile(r"(?<![\w./\\-])(?:\.{1,2}/)*(?:[\w.-]+/)*[\w.-]+\.md(?![\w./\\-])")
 ROUTER = re.compile(r"(?ms)^## Context router\s*$(.*?)(?=^## |\Z)")
@@ -35,7 +42,8 @@ def active_text(text: str) -> str:
     return re.sub(r"(?ms)^\s*(`{3,}|~{3,})[^\n]*\n.*?(?:^\s*\1\s*$|\Z)", "", text)
 
 
-def _invokes_guard(config: object, event: str) -> bool:
+def _invokes(config: object, event: str, script: str, suffix: str) -> bool:
+    """True if an `event` handler runs `script` and its command line ends with `suffix`."""
     if not isinstance(config, dict):
         return False
     groups = config.get("hooks", {}).get(event, []) if isinstance(config.get("hooks"), dict) else []
@@ -44,7 +52,10 @@ def _invokes_guard(config: object, event: str) -> bool:
             if not isinstance(handler, dict):
                 continue
             parts = [handler.get("command", "")] + list(handler.get("args", []) or [])
-            if any(isinstance(part, str) and GUARD in part.replace("\\", "/") for part in parts):
+            if not all(isinstance(part, str) for part in parts):
+                continue
+            line = " ".join(parts).replace("\\", "/").rstrip()
+            if script in line and line.endswith(suffix):
                 return True
     return False
 
@@ -78,8 +89,8 @@ def check_project(project: Path, agent: str = "all") -> dict:
             for reference in sorted(set(REFERENCE.findall(router.group(1)))):
                 read(reference)
 
-    guard = root / GUARD
-    add("enforcement:guard", guard.is_file(), f"{GUARD} present")
+    for script in (GUARD, QUALITY):
+        add(f"enforcement:{Path(script).stem}", (root / script).is_file(), f"{script} present")
 
     skills = root / ".agents" / "skills"
     skill_files = sorted(skills.glob("*/SKILL.md")) if skills.is_dir() else []
@@ -104,14 +115,15 @@ def check_project(project: Path, agent: str = "all") -> dict:
                     add("adapter:generic:contract", "AGENTS.md" in set(REFERENCE.findall(adapter_text)),
                         "explicit AGENTS.md reference")
         if selected_agent in ENFORCEMENT:
-            relative, event = ENFORCEMENT[selected_agent]
+            relative, hooks = ENFORCEMENT[selected_agent]
             text = read(relative)
             try:
                 config = json.loads(text) if text is not None else None
             except ValueError:
                 config = None
-            add(f"enforcement:{selected_agent}", _invokes_guard(config, event),
-                f"{relative} {event} hook invokes {GUARD}")
+            for event, script, suffix in hooks:
+                add(f"enforcement:{selected_agent}:{event}", _invokes(config, event, script, suffix),
+                    f"{relative} {event} hook runs {script} ... {suffix}")
         if selected_agent == "claude":
             # Claude Code читає skills лише з .claude/skills, тож дзеркало має бути актуальним.
             for skill in skill_files:

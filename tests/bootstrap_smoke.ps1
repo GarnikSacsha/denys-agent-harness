@@ -11,9 +11,9 @@ try {
     $ProjectCreated = $true
     & $Bootstrap -ProjectPath $Project
 
-    foreach ($Path in @('AGENTS.md','GEMINI.md','CLAUDE.md','AI.md','.harness/hooks/guard.py','.agents/skills',
+    foreach ($Path in @('AGENTS.md','GEMINI.md','CLAUDE.md','AI.md','.harness/hooks/guard.py','.harness/hooks/quality.py','.agents/skills',
             '.claude/settings.json','.claude/skills','.codex/hooks.json','.codex/rules/harness.rules',
-            '.gemini/settings.json','.pre-commit-config.yaml')) {
+            '.gemini/settings.json','.pre-commit-config.yaml','.harness/commands.json')) {
         if (-not (Test-Path (Join-Path $Project $Path))) {
             throw "Bootstrap missed $Path"
         }

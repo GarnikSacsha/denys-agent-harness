@@ -160,6 +160,33 @@ class TestAgentEntry(unittest.TestCase):
         settings.write_text(json.dumps(data), encoding="utf-8")
         self.assertEqual(status(self.root, "claude"), "blocked")
 
+    def test_quality_hooks_are_required_per_agent(self) -> None:
+        for relative, agent, event in ((".claude/settings.json", "claude", "Stop"),
+                                       (".claude/settings.json", "claude", "PostToolUse"),
+                                       (".codex/hooks.json", "codex", "Stop"),
+                                       (".gemini/settings.json", "gemini", "AfterTool"),
+                                       (".gemini/settings.json", "gemini", "AfterAgent")):
+            with self.subTest(agent=agent, event=event):
+                target = self.root / relative
+                original = target.read_bytes()
+                data = json.loads(original)
+                del data["hooks"][event]
+                target.write_text(json.dumps(data), encoding="utf-8")
+                self.assertEqual(status(self.root, agent), "blocked")
+                target.write_bytes(original)
+                self.assertEqual(status(self.root, agent), "static_ready")
+
+    def test_guard_must_know_its_agent(self) -> None:
+        settings = self.root / ".claude/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        data["hooks"]["PreToolUse"][0]["hooks"][0]["args"] = ["${CLAUDE_PROJECT_DIR}/.harness/hooks/guard.py"]
+        settings.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(status(self.root, "claude"), "blocked")
+
+    def test_missing_quality_script_blocks_every_agent(self) -> None:
+        (self.root / ".harness/hooks/quality.py").unlink()
+        self.assertEqual(status(self.root, "codex"), "blocked")
+
     def test_missing_guard_blocks_every_agent(self) -> None:
         (self.root / ".harness/hooks/guard.py").unlink()
         for agent in ("codex", "claude", "gemini", "generic"):

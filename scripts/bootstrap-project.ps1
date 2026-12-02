@@ -43,7 +43,7 @@ if ($SourcePrefix.StartsWith($TargetPrefix, [StringComparison]::OrdinalIgnoreCas
 }
 
 foreach ($Source in @('AGENTS.md', 'GEMINI.md', 'CLAUDE.md', 'AI.md',
-        '.harness/hooks/guard.py', 'scripts/install_enforcement.py',
+        '.harness/hooks/guard.py', '.harness/hooks/quality.py', 'scripts/install_enforcement.py',
         '.harness/templates/AGENTS.project.template.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $HarnessRoot $Source) -PathType Leaf)) {
         throw "Missing bootstrap source: $Source"
