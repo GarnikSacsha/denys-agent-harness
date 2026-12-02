@@ -46,8 +46,7 @@ Do not guess missing commands. Inspect project configuration and record verified
 
 ## Architecture and conventions
 
-- Identifiers and machine-readable contracts: `English` unless explicitly overridden.
-- Explanatory comments/docstrings/Javadoc/TSDoc: `Ukrainian` by default; explain reasons and invariants, not syntax.
+- Comment language override: `[none — Ukrainian default / approved alternative]`
 - Formatter: [existing project tool or approved new-project default]
 - Linter/static analysis: [existing project tools]
 - Typecheck/compile: [existing project command]
@@ -66,9 +65,11 @@ Do not guess missing commands. Inspect project configuration and record verified
 - Local-commit authorization: `[not granted / granted for this bounded task]`
 - Push authorization: `[not granted / explicitly granted]`
 
-When local commits are authorized, every completed verified GREEN stage ends in one selective atomic commit before the next independent stage. Keep code, focused tests, migrations, and directly corresponding documentation together when they form one behavior; separate independently useful or reversible outcomes. Never use file count as the boundary, commit a knowingly broken RED state, or rewrite accepted checkpoint history without explicit approval.
+- Progress file: `docs/agent/PROGRESS.md` `[in use / not needed]`
+- Feature list: `docs/agent/FEATURES.json` `[in use / not needed]`
+- Smoke check run at the start of every session: `[command]`
 
-For a new or materially uncertain project, complete the proportionate documentation contract before broad implementation. For small maintenance work, keep this section compact.
+Commit cadence and history rules come from the global contract; record only project-specific deviations here.
 
 ## Safety and permissions
 
@@ -80,6 +81,8 @@ For a new or materially uncertain project, complete the proportionate documentat
 - Allowed network destinations: `[deny by default; list exceptions]`
 - Database roles available during agent work: `[none / local / staging read-only]`
 - Required security documents: `[SECURITY / THREAT-MODEL / DATA-INVENTORY / ACCESS-MATRIX]`
+- Approved MCP servers and plugins: `[list; none by default]`
+- Enforcement installed: `[.claude/settings.json, .codex/, .gemini/settings.json, .pre-commit-config.yaml]`
 
 ## Review gates
 

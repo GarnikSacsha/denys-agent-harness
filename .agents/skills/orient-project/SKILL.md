@@ -5,9 +5,15 @@ description: Inspect an existing repository without editing it. Use when startin
 
 # Orient project
 
-1. Read the applicable Harness and closest project instructions.
-2. Resolve the real repository root, worktree, branch, and uncommitted changes.
-3. Identify entry points, runtime, persistence, integrations, tests, and verified commands.
-4. Compare current documents with code and observable behavior.
-5. Report the user-visible product path, architecture, proven facts, risks, and smallest useful next vertical slice.
-6. Do not modify files.
+Read-only. Do not create scaffolding or edit files.
+
+1. Resolve the real repository root, branch, worktree, and uncommitted changes (`git status`, `git log --oneline -15`).
+2. Read the closest project instructions and, if present, `docs/agent/PROGRESS.md`.
+3. Identify entry points, runtime, persistence, integrations, tests, and the real commands from configuration files. Do not guess commands.
+4. Compare documentation with code and observable behavior; note where they disagree.
+5. Report:
+   - the user-visible product path that works today;
+   - architecture and data flow in a few lines;
+   - proven facts versus assumptions;
+   - risks and stale or conflicting documents;
+   - the smallest useful next vertical slice.
